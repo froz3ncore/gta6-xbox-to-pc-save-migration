@@ -9,8 +9,9 @@ This project aims to migrate GTA VI story saves from Xbox to the official PC rel
 | Step | Status |
 |---|---|
 | Export Xbox cloud saves | Use a separate Xbox export tool. See [tooling notes](docs/TOOLS.md). |
-| Inspect Xbox save containers | External tools have been checked against a limited Xbox Series sample set. See [Xbox format notes](docs/XBOX_FORMAT.md). |
-| Inventory, verify, archive, compare | The four commands below are available. |
+| Inspect ASAV headers & 296B headers | Available via `inspect` without keys (detects story vs post-story world completion). |
+| Decrypt ASAV v1/v2 → JSAV v3 | Available via `decrypt` with a user-supplied key file (zero bundled keys, stdlib AES-CTR + LZ4). |
+| Inventory, verify, archive, compare, JSAV diff | Available via `inventory`, `verify`, `pack`, `compare`, and `jsav-diff`. |
 | Build or import a PC save | Waiting on native official PC samples and a verified migration path. |
 
 ## Quick start
@@ -28,6 +29,26 @@ python -m gta6_prep pack --root evidence/xbox --manifest artifacts/xbox.json --o
 - `pack` creates an evidence ZIP and checks the archived file hashes before publishing it to the output path.
 
 Keep outputs outside the evidence directory. The ZIP reserves the root name `manifest.json` for the generated inventory. A source file named `manifest.json` can stay in an export subdirectory.
+
+## Inspect, decrypt, and diff payloads (PC migration prep)
+
+Inspect ASAV v1/v2 headers, 296-byte Xbox `Save Game Header` pairings, or decrypted JSAV v3 files without keys:
+
+```sh
+python -m gta6_prep inspect --input evidence/xbox --output artifacts/inspect.json
+```
+
+Decrypt ASAV v1/v2 story saves to verified `JSAV v3` files using a user-supplied local key file (no keys are bundled; supports JSON `{"key","counter"}` or text containing `SAVE_KEY` / `INITIAL_COUNTER`, or `GTA6_PREP_KEY_FILE`):
+
+```sh
+python -m gta6_prep decrypt --input evidence/xbox --key-file path/to/local-keys.json --output artifacts/decrypted-xbox --report artifacts/decrypt-report.json
+```
+
+Once decrypted official PC JSAV samples are available, compare two JSAV payloads by section SHA-256 and 35-item completion statistics:
+
+```sh
+python -m gta6_prep jsav-diff --left artifacts/decrypted-xbox/SARC0010.jsav --right artifacts/decrypted-pc/SARC0010.jsav --output artifacts/jsav-diff.json
+```
 
 ## Compare an official PC export
 

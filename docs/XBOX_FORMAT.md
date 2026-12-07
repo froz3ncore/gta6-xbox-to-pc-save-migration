@@ -11,12 +11,15 @@ These observations are from a limited set of Xbox Series story saves on build `1
 |---|---|
 | `0x20` | Unix timestamp in seconds. |
 | `0x150` | Autosave marker. The observed automatic slot used `0x10000` and the manual slot used `0`. |
-| `0x154` | Accumulated playtime in milliseconds. |
-| `0x158` | Floating-point `TotalProgressMade` without a subclass. |
-| `0x15C` | Slot number. |
-| `0x168` | Logical file end, including the integrity tag. |
+| `0x154` | Packed `u32` `listParam`: bits `18..24` store quantized main story progress (`0..127`; `127` = story 100% cleared), bits `25..31` store quantized overall 100% world completion (`0..127`). |
+| `0x158` | Floating-point progress percentage: main story completion before ending (`story7 < 127`), switching to exact overall 100% world completion once main story is cleared (`story7 == 127`). |
+| `0x15C` | Slot number (`0..14` manual slots, `15` autosave). |
+| `0x160` | Signed-byte Jenkins one-at-a-time checksum over `0x000..0x170` with `0x160..0x164` zeroed (seed `0x4BF672ED`). |
+| `0x168` | Logical file end, including the 32-byte integrity trailer. |
 
-The inspected JSAV payloads contained 82 chunks. Observed chunk IDs include player statistics (`0x0635CBD9`), inventory (`0xD3F59A5E`), and the completion list (`0x5299E475`).
+Companion Xbox `Save Game Header` blobs are 296 bytes with `version = 6` at `0x00`, `Save Game Data` byte size at `0x04`, full-file signed JOAAT hash at `0x08`, and chained header checksum at `0x0C`.
+
+The inspected JSAV payloads contained 82 chunks. Observed chunk IDs include player statistics (`0x0635CBD9`, holding all 35 100%-completion lines and integer counters), inventory (`0xD3F59A5E`), and the completion list (`0x5299E475`).
 
 ## Format comparison
 

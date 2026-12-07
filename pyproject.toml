@@ -12,6 +12,9 @@ license = {text = "MIT"}
 authors = [{name = "froz3n"}]
 dependencies = []
 
+[project.optional-dependencies]
+fast-decrypt = ["cryptography>=42"]
+
 [project.scripts]
 gta6-prep = "gta6_prep.cli:main"
 

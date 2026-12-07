@@ -1,4 +1,4 @@
-"""Command-line interface for platform-neutral GTA VI evidence preparation."""
+"""Command-line interface for platform-neutral GTA VI save evidence, decryption, and comparison."""
 
 from __future__ import annotations
 
@@ -18,12 +18,18 @@ from .core import (
     verify_inventory,
     write_json,
 )
+from .save_codec import (
+    compare_jsav_files,
+    decrypt_path,
+    inspect_path,
+    load_key_material,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gta6-prep",
-        description="Inventory, verify, pack and compare GTA VI save evidence without converting saves.",
+        description="Inventory, verify, pack, inspect, decrypt (user-supplied key), and compare GTA VI saves.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -48,6 +54,34 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("--xbox", type=Path, required=True)
     compare.add_argument("--pc", type=Path, required=True)
     compare.add_argument("--output", type=Path, required=True)
+
+    inspect_cmd = sub.add_parser(
+        "inspect",
+        help="Inspect ASAV headers, Save Game Header 296B pairing, or decrypted JSAV files without keys",
+    )
+    inspect_cmd.add_argument("--input", type=Path, required=True, help="Save file or exported save directory")
+    inspect_cmd.add_argument("--output", type=Path, help="Optional JSON inspection report outside --input")
+
+    decrypt_cmd = sub.add_parser(
+        "decrypt",
+        help="Decrypt ASAV v1/v2 story save(s) into JSAV v3 using a user-supplied key file",
+    )
+    decrypt_cmd.add_argument("--input", type=Path, required=True, help="ASAV file or exported save directory")
+    decrypt_cmd.add_argument("--output", type=Path, required=True, help="Output JSAV file or directory outside --input")
+    decrypt_cmd.add_argument(
+        "--key-file",
+        type=Path,
+        help="User-supplied JSON or text file with 32-byte key and 16-byte counter (or set GTA6_PREP_KEY_FILE)",
+    )
+    decrypt_cmd.add_argument("--report", type=Path, help="Optional JSON decryption report path")
+
+    jsav_diff = sub.add_parser(
+        "jsav-diff",
+        help="Compare two decrypted JSAV v3 saves by section hash and 35-item completion statistics",
+    )
+    jsav_diff.add_argument("--left", type=Path, required=True, help="Baseline JSAV file (e.g. Xbox)")
+    jsav_diff.add_argument("--right", type=Path, required=True, help="Comparison JSAV file (e.g. official PC)")
+    jsav_diff.add_argument("--output", type=Path, help="Optional JSON diff report path")
     return parser
 
 
@@ -90,6 +124,32 @@ def main(argv: list[str] | None = None) -> int:
             output = validate_output_path(args.output, inputs=(args.xbox, args.pc))
             result = compare_inventories(read_manifest(args.xbox), read_manifest(args.pc))
             write_json(output, result)
+        elif args.command == "inspect":
+            output = None
+            if args.output:
+                evidence_root = args.input if args.input.is_dir() else None
+                inputs = (args.input,) if args.input.is_file() else ()
+                output = validate_output_path(args.output, evidence_root=evidence_root, inputs=inputs)
+            result = inspect_path(args.input)
+            if output is not None:
+                write_json(output, result)
+        elif args.command == "decrypt":
+            keys = load_key_material(args.key_file)
+            report_out = None
+            if args.report:
+                evidence_root = args.input if args.input.is_dir() else None
+                inputs = tuple(p for p in (args.input, args.key_file) if p is not None and p.is_file())
+                report_out = validate_output_path(args.report, evidence_root=evidence_root, inputs=inputs)
+            result = decrypt_path(args.input, args.output, keys)
+            if report_out is not None:
+                write_json(report_out, result)
+        elif args.command == "jsav-diff":
+            output = None
+            if args.output:
+                output = validate_output_path(args.output, inputs=(args.left, args.right))
+            result = compare_jsav_files(args.left, args.right)
+            if output is not None:
+                write_json(output, result)
         else:
             raise PrepError(f"Unknown command: {args.command}")
     except (PrepError, OSError, json.JSONDecodeError) as exc:
